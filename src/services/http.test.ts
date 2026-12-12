@@ -17,7 +17,10 @@ import {
 import { isUuidV4 } from "./requestId";
 import {
   DEFAULT_TIMEOUT_MS,
+  ERROR_PREVIEW_LIMIT,
+  INVALID_CONTENT_TYPE,
   buildRequestUrl,
+  isJsonContentType,
   isRetryableError,
   http,
   retryDelayMs,
@@ -79,16 +82,67 @@ describe("错误归一", () => {
     expect(toFieldErrors(null)).toBeNull();
   });
 
-  it("非 JSON 错误响应也能归一为 ApiError", async () => {
+  it("非 JSON 错误页（text/html）不解析，保留状态码并标记 INVALID_CONTENT_TYPE", async () => {
     server.use(
       mswHttp.get("*/api/workbench/tasks", () =>
-        new HttpResponse("<html>gateway error</html>", { status: 500 }),
+        new HttpResponse("<html>gateway error</html>", {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
       ),
     );
     const error = await http.get("/workbench/tasks").catch((reason: unknown) => reason);
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ status: 500, code: "HTTP_500", message: "服务暂时不可用，请稍后重试" });
+    expect(error).toMatchObject({
+      status: 500,
+      code: INVALID_CONTENT_TYPE,
+      message: "<html>gateway error</html>",
+    });
     expect(isUuidV4((error as ApiError).requestId)).toBe(true);
+  });
+
+  it("200 + text/html 带 <script> 时不解析 JSON，message 按纯文本截断", async () => {
+    const injected = '<script>alert(1)</script><div>{"token":"should-not-parse"}</div>';
+    server.use(
+      mswHttp.get("*/api/workbench/tasks", () =>
+        new HttpResponse(injected, {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+      ),
+    );
+    const error = await http.get("/workbench/tasks").catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(ApiError);
+    const apiError = error as ApiError;
+    expect(apiError.status).toBe(200);
+    expect(apiError.code).toBe(INVALID_CONTENT_TYPE);
+    // 纯文本原样保留（不做 JSON.parse、不挑取字段），交给 React 默认转义。
+    expect(apiError.message).toBe(injected);
+    expect(Object.keys(apiError.detail as Record<string, unknown>)).toEqual(["contentType", "truncated"]);
+    expect((apiError.detail as { truncated: boolean }).truncated).toBe(false);
+  });
+
+  it("非 JSON 响应体超过 200 字符时 message 截断且 detail.truncated 为 true", async () => {
+    const long = "x".repeat(ERROR_PREVIEW_LIMIT + 50);
+    server.use(
+      mswHttp.get("*/api/workbench/tasks", () =>
+        new HttpResponse(long, { headers: { "content-type": "text/plain" } }),
+      ),
+    );
+    const error = (await http.get("/workbench/tasks").catch((reason: unknown) => reason)) as ApiError;
+    expect(error.code).toBe(INVALID_CONTENT_TYPE);
+    expect(error.message).toHaveLength(ERROR_PREVIEW_LIMIT);
+    expect((error.detail as { truncated: boolean }).truncated).toBe(true);
+  });
+
+  it("isJsonContentType 只接受 application/json 与 +json 子类型", () => {
+    expect(isJsonContentType("application/json")).toBe(true);
+    expect(isJsonContentType("Application/JSON; charset=utf-8")).toBe(true);
+    expect(isJsonContentType("application/problem+json")).toBe(true);
+    expect(isJsonContentType("text/html")).toBe(false);
+    expect(isJsonContentType("text/plain")).toBe(false);
+    expect(isJsonContentType(null)).toBe(false);
   });
 });
 

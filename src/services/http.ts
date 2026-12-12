@@ -20,6 +20,7 @@ import {
   RequestCancelledError,
   TimeoutError,
   apiErrorFromBody,
+  defaultMessageForStatus,
 } from "./errors";
 import { getNavigationSignal } from "./navigation";
 import { createRequestId } from "./requestId";
@@ -32,6 +33,10 @@ export type QueryParams = Record<string, QueryScalar | QueryScalar[]>;
 export const DEFAULT_TIMEOUT_MS = 15_000;
 export const MAX_GET_RETRIES = 2;
 export const RETRY_BASE_DELAY_MS = 300;
+/** 非 JSON 响应的错误码：响应体一律按纯文本处理，不做任何解析。 */
+export const INVALID_CONTENT_TYPE = "INVALID_CONTENT_TYPE";
+/** 非 JSON 响应体在错误 message 中最多保留的字符数。 */
+export const ERROR_PREVIEW_LIMIT = 200;
 
 export interface RequestOptions {
   /** 查询串参数；数组会展开为同名多值。 */
@@ -156,17 +161,52 @@ function linkSignals(signals: Array<AbortSignal | undefined>): LinkedSignals {
   };
 }
 
-async function readResponseBody(response: Response): Promise<unknown> {
+/** 只有 application/json 或 +json 子类型才允许按 JSON 解析。 */
+export function isJsonContentType(contentType: string | null): boolean {
+  if (!contentType) return false;
+  const mime = (contentType.split(";")[0] ?? "").trim().toLowerCase();
+  return mime === "application/json" || mime.endsWith("+json");
+}
+
+/**
+ * 非 JSON 响应一律不解析：只截取前 ERROR_PREVIEW_LIMIT 个字符作为纯文本 message，
+ * 避免 200 + text/html（例如网关注入页）被当成数据进入业务层。
+ */
+function invalidContentTypeError(
+  response: Response,
+  contentType: string,
+  text: string,
+  requestId: string,
+  url: string,
+): ApiError {
+  const preview = text.slice(0, ERROR_PREVIEW_LIMIT);
+  return new ApiError({
+    status: response.status,
+    code: INVALID_CONTENT_TYPE,
+    message: preview,
+    detail: { contentType, truncated: text.length > ERROR_PREVIEW_LIMIT },
+    requestId,
+    url,
+  });
+}
+
+async function readResponseBody(
+  response: Response,
+  requestId: string,
+  url: string,
+): Promise<unknown> {
   if (response.status === 204 || response.status === 205) return undefined;
-  const text = await response.text();
-  if (!text) return undefined;
   const contentType = response.headers.get("content-type") ?? "";
-  const looksJson = contentType.includes("json") || /^[\[{]/.test(text.trim());
-  if (!looksJson) return text;
+  const text = await response.text();
+  // 空响应体不解析，保持与原状态码对应的错误/空数据处理。
+  if (!text) return undefined;
+  if (!isJsonContentType(contentType)) {
+    throw invalidContentTypeError(response, contentType, text, requestId, url);
+  }
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    return text;
+    throw invalidContentTypeError(response, contentType, text, requestId, url);
   }
 }
 function sleep(delayMs: number): Promise<void> {
@@ -221,10 +261,23 @@ async function performRequest<T>(
       credentials: options.credentials ?? "same-origin",
     });
     if (!response.ok) {
-      const errorBody = await readResponseBody(response).catch(() => undefined);
+      let errorBody: unknown;
+      try {
+        errorBody = await readResponseBody(response, requestId, url);
+      } catch (error) {
+        // 非 JSON 错误页（网关 HTML 等）：保留状态码与 INVALID_CONTENT_TYPE，重试/全局处理照常生效。
+        if (error instanceof ApiError) throw error;
+        throw new ApiError({
+          status: response.status,
+          code: `HTTP_${response.status}`,
+          message: defaultMessageForStatus(response.status),
+          requestId,
+          url,
+        });
+      }
       throw apiErrorFromBody(response.status, errorBody, requestId, url);
     }
-    const data = (await readResponseBody(response)) as T;
+    const data = (await readResponseBody(response, requestId, url)) as T;
     reportNetworkSuccess();
     return { data, status: response.status, headers: response.headers, requestId };
   } catch (error) {

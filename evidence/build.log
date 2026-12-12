@@ -1,6 +1,6 @@
 $ pnpm run build
 # cwd: .
-# started: 2026-12-12T05:28:13.174Z (42.0s)
+# started: 2026-12-12T06:02:12.064Z (49.0s)
 # exit code: 0
 vite v6.3.5 building for production...
 transforming...
@@ -9,7 +9,7 @@ rendering chunks...
 computing gzip size...
 dist/index.html                   0.46 kB │ gzip:   0.32 kB
 dist/assets/index-BVOXWjmt.css   89.87 kB │ gzip:   9.84 kB
-dist/assets/index-CJw-xcgm.js   363.25 kB │ gzip: 114.69 kB
-✓ built in 34.34s
+dist/assets/index-BLuvpcFl.js   363.68 kB │ gzip: 114.83 kB
+✓ built in 38.34s
 $ pnpm run typecheck && vite build
 $ tsc --noEmit -p tsconfig.json
