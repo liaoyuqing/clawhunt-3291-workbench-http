@@ -33,6 +33,7 @@ src/
   api/workbench.ts         使用生成类型的示例接口模块
   mocks/                   MSW handlers（测试与演示共用）
 openapi/sample.openapi.json 示例契约（gen:api 的输入）
+pnpm-workspace.yaml     pnpm 11 安装策略（strictDepBuilds: false）
 src/services/generated/api-types.ts  gen:api 产物（已随仓库提交）
 evidence/                  真实命令输出与退出码
 ```
@@ -48,7 +49,11 @@ pnpm build      # typecheck + vite build
 pnpm gen:api    # openapi-typescript 生成 src/services/generated/api-types.ts
 ```
 
-Node.js >= 20.19，包管理器用 pnpm（仓库带 `pnpm-lock.yaml`）。
+Node.js >= 20.19，包管理器用 pnpm（仓库带 `pnpm-lock.yaml` 与 `packageManager` 字段）。
+复现安装用 `pnpm install --frozen-lockfile`：
+
+- pnpm 11 默认把「忽略依赖构建脚本」判为安装失败（`ERR_PNPM_IGNORED_BUILDS`，esbuild/msw 的 postinstall 在本工程不需要）；
+- 仓库根目录的 `pnpm-workspace.yaml` 已设 `strictDepBuilds: false`，干净环境安装退出码为 0，只会打印一条忽略构建的提示。
 
 ## 运行时配置
 

@@ -7,6 +7,7 @@
   "engines": {
     "node": ">=20.19.0"
   },
+  "packageManager": "pnpm@11.28.5",
   "scripts": {
     "dev": "vite",
     "build": "pnpm run typecheck && vite build",

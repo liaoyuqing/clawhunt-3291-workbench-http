@@ -1,0 +1,4 @@
+# pnpm 11 默认把「被忽略的依赖构建脚本」当作安装失败（ERR_PNPM_IGNORED_BUILDS）。
+# 本工程只用 esbuild / msw 的预编译产物，无需执行它们的 postinstall，故关闭该严格模式，
+# 保证 `pnpm install --frozen-lockfile` 在干净环境里退出码为 0。
+strictDepBuilds: false
