@@ -1,0 +1,5 @@
+$ pnpm run typecheck
+# cwd: .
+# started: 2026-12-12T05:26:41.643Z (9.5s)
+# exit code: 0
+$ tsc --noEmit -p tsconfig.json

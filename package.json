@@ -1,0 +1,45 @@
+{
+  "name": "workbench-http-layer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "工作台统一 HTTP 请求层：运行时 apiBase、请求追踪、超时、重试与 TanStack Query 集成",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "pnpm run typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "gen:api": "openapi-typescript openapi/sample.openapi.json -o src/services/generated/api-types.ts",
+    "msw:init": "msw init public --save"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.90.2",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "tdesign-react": "1.19.0"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "10.4.0",
+    "@testing-library/react": "16.3.0",
+    "@types/react": "19.1.8",
+    "@types/react-dom": "19.1.6",
+    "@vitejs/plugin-react": "4.3.4",
+    "@vitest/coverage-v8": "3.2.4",
+    "jsdom": "26.1.0",
+    "msw": "2.12.7",
+    "openapi-typescript": "7.10.1",
+    "typescript": "5.9.3",
+    "vite": "6.3.5",
+    "vitest": "3.2.4"
+  },
+  "msw": {
+    "workerDirectory": [
+      "public"
+    ]
+  }
+}
